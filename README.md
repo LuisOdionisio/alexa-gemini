@@ -4,7 +4,7 @@
 **Visite o cana [Scintilla Hub](https://www.youtube.com/@scintillahub) no YouTube**
 
 ## Requisitos
-* Com uma conta Google gere uma chave de autenticação API site da [Google AI Developer](https://ai.google.dev/). Copie e guarde a chave, elá só será visível no instante da criação.
+* Gere uma chave de API da OpenAI em [platform.openai.com/api-keys](https://platform.openai.com/api-keys). Copie e guarde a chave, ela só será visível no instante da criação.
 * Crie uma conta na [Amazon](https://www.amazon.com/ap/signin?openid.pape.preferred_auth_policies=Singlefactor&clientContext=132-2293245-7926858&openid.pape.max_auth_age=7200000&openid.return_to=https%3A%2F%2Fdeveloper.amazon.com%2Falexa%2Fconsole%2Fask&openid.identity=http%3A%2F%2Fspecs.openid.net%2Fauth%2F2.0%2Fidentifier_select&openid.assoc_handle=amzn_dante_us&openid.mode=checkid_setup&marketPlaceId=ATVPDKIKX0DER&openid.claimed_id=http%3A%2F%2Fspecs.openid.net%2Fauth%2F2.0%2Fidentifier_select&openid.ns=http%3A%2F%2Fspecs.openid.net%2Fauth%2F2.0&) e realize o login no _Alexa Developer Console_.
 ## Criando a Skill Alexa
 Crie uma Skill Alexa-hosted (Python) na Alexa: (_Create Skill_)
@@ -23,7 +23,11 @@ Ao finalizar a importação em _Invocations_ > _Skill Invocation Name_:
 3. Realize o Build da Skill clicando em _Build Skill_. Ao finalizar, vá para a aba **Code**
 4. Crie um arquivo dentro da pasta Lambda chamado _.env_ e adicione a linha, adicionando a API key gerada:
    ```shell
-   GOOGLE_API_KEY=SuaApiKeyGoogleAI
+   OPENAI_API_KEY=SuaApiKeyOpenAI
+   ```
+   Opcional, para trocar o modelo (padrão `gpt-4o-mini`):
+   ```shell
+   OPENAI_MODEL=gpt-4o
    ```
 5. Clique em _Save_ e então em _Deploy_
    

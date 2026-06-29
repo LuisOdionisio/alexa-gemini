@@ -7,7 +7,6 @@
 import logging
 import ask_sdk_core.utils as ask_utils
 import requests
-import json
 import os
 from dotenv import load_dotenv
 from ask_sdk_core.skill_builder import SkillBuilder
@@ -22,22 +21,34 @@ logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
 
 
-GOOGLE_API_KEY = os.getenv('GOOGLE_API_KEY')
-# URL do endpoint da API
-url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={}".format(GOOGLE_API_KEY)
-# Cabeçalhos para a requisição
+OPENAI_API_KEY = os.getenv('OPENAI_API_KEY')
+OPENAI_MODEL = os.getenv('OPENAI_MODEL', 'gpt-4o-mini')
+url = "https://api.openai.com/v1/chat/completions"
 headers = {
     'Content-Type': 'application/json',
+    'Authorization': 'Bearer {}'.format(OPENAI_API_KEY),
 }
-# Dados (payload) para serem enviados na requisição POST
-data = {
-    "contents": [{
-        "role":"user",
-        "parts": [{
-            "text": ""
-        }]
-    }]
-}
+SYSTEM_PROMPT = "Você é uma assistente de I.A. em português do Brasil. Responda de forma clara e concisa, adequada para ser falada em voz alta por um dispositivo Alexa."
+
+
+def get_messages(handler_input):
+    attrs = handler_input.attributes_manager.session_attributes
+    messages = attrs.get("messages")
+    if not messages:
+        messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    return messages
+
+
+def save_messages(handler_input, messages):
+    handler_input.attributes_manager.session_attributes["messages"] = messages
+
+
+def ask_gpt(messages):
+    data = {"model": OPENAI_MODEL, "messages": messages}
+    response = requests.post(url, json=data, headers=headers, timeout=8)
+    response.raise_for_status()
+    return response.json()["choices"][0]["message"]["content"]
+
 
 class LaunchRequestHandler(AbstractRequestHandler):
     """Handler for Skill Launch."""
@@ -48,24 +59,8 @@ class LaunchRequestHandler(AbstractRequestHandler):
 
     def handle(self, handler_input):
         # type: (HandlerInput) -> Response
-        data["contents"][0]["parts"][0]["text"] = "Você será minha assistente de I.A. Te daria comandos e iremos interagir conforme lhe orientar e treinar."
-        response = requests.post(url, json=data, headers=headers)
-        if response.status_code == 200:
-            response_data = response.json()
-            text = (response_data.get("candidates", [{}])[0]
-                .get("content", {})
-                .get("parts", [{}])[0]
-                .get("text", "Texto não encontrado"))
-            speak_output = text + " Como posso te ajudar?"
-            response_text = {
-                "role": "model",
-                "parts": [{
-                    "text": text
-                }]
-            }
-            data["contents"].append(response_text)
-        else:
-            speak_output = "Erro na requisição"
+        speak_output = "Olá! Sou sua assistente de inteligência artificial. Como posso te ajudar?"
+        save_messages(handler_input, get_messages(handler_input))
 
         return (
             handler_input.response_builder
@@ -84,35 +79,39 @@ class ChatIntentHandler(AbstractRequestHandler):
     def handle(self, handler_input):
         # type: (HandlerInput) -> Response
         query = handler_input.request_envelope.request.intent.slots["query"].value
-        query_text = {
-                "role": "user",
-                "parts": [{
-                    "text": query
-                }]
-            }
-        data["contents"].append(query_text)
-        response = requests.post(url, json=data, headers=headers)
-        if response.status_code == 200:
-            response_data = response.json()
-            text = (response_data.get("candidates", [{}])[0]
-                .get("content", {})
-                .get("parts", [{}])[0]
-                .get("text", "Texto não encontrado"))
+        messages = get_messages(handler_input)
+        messages.append({"role": "user", "content": query})
+        try:
+            text = ask_gpt(messages)
+            messages.append({"role": "assistant", "content": text})
+            save_messages(handler_input, messages)
             speak_output = text
-            response_text = {
-                "role": "model",
-                "parts": [{
-                    "text": text
-                }]
-            }
-            data["contents"].append(response_text)
-        else:
+        except Exception as e:
+            logger.error(e, exc_info=True)
             speak_output = "Não obtive uma resposta para sua solicitação"
 
         return (
             handler_input.response_builder
                 .speak(speak_output)
                 .ask("Alguma outra pergunta?")
+                .response
+        )
+
+
+class HelpIntentHandler(AbstractRequestHandler):
+    """Handler for Help Intent."""
+    def can_handle(self, handler_input):
+        # type: (HandlerInput) -> bool
+        return ask_utils.is_intent_name("AMAZON.HelpIntent")(handler_input)
+
+    def handle(self, handler_input):
+        # type: (HandlerInput) -> Response
+        speak_output = "Faça uma pergunta e eu respondo. Por exemplo: me diga uma curiosidade sobre o espaço."
+
+        return (
+            handler_input.response_builder
+                .speak(speak_output)
+                .ask(speak_output)
                 .response
         )
 
@@ -126,7 +125,7 @@ class CancelOrStopIntentHandler(AbstractRequestHandler):
 
     def handle(self, handler_input):
         # type: (HandlerInput) -> Response
-        speak_output = "Goodbye!"
+        speak_output = "Até logo!"
 
         return (
             handler_input.response_builder
@@ -148,7 +147,7 @@ class CatchAllExceptionHandler(AbstractExceptionHandler):
         # type: (HandlerInput, Exception) -> Response
         logger.error(exception, exc_info=True)
 
-        speak_output = "Sorry, I had trouble doing what you asked. Please try again."
+        speak_output = "Desculpe, tive um problema ao fazer o que você pediu. Tente novamente."
 
         return (
             handler_input.response_builder
@@ -166,6 +165,7 @@ sb = SkillBuilder()
 
 sb.add_request_handler(LaunchRequestHandler())
 sb.add_request_handler(ChatIntentHandler())
+sb.add_request_handler(HelpIntentHandler())
 sb.add_request_handler(CancelOrStopIntentHandler())
 sb.add_exception_handler(CatchAllExceptionHandler())
 
